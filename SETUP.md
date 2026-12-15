@@ -36,7 +36,7 @@ Die Scripts suchen den Key in dieser Reihenfolge: Umgebungsvariable → Datei au
 node <skill-verzeichnis>/scripts/analyze-gemini.mjs "https://www.youtube.com/watch?v=dQw4w9WgXcQ"
 ```
 
-Wenn `✅ Analyse … understanding.md` erscheint, funktioniert das Setup. Der Output liegt in `./output/video-ingest/<id>/`. Ablage pro Projekt umstellen: `VIDEO_INGEST_OUTPUT_DIR` und `VIDEO_INGEST_ANALYSIS_DIR` (siehe SKILL.md, „Konfiguration pro Projekt“).
+Wenn `✅ Analyse … understanding.md` erscheint, funktioniert das Setup. Der Output liegt in `./output/video-ingest/<datum>-<kanal>-<titel>/` (Video-ID in `metadata.json`). Ablage pro Projekt umstellen: `VIDEO_INGEST_OUTPUT_DIR` und `VIDEO_INGEST_ANALYSIS_DIR` (siehe SKILL.md, „Konfiguration pro Projekt“).
 
 ## 4 · Nur für Weg C: Supabase-Bucket (Reels / lokale Dateien)
 

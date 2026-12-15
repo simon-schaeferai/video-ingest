@@ -10,7 +10,7 @@ Die Idee: Statt Frames zu samplen und einzeln an Claude zu füttern, schickt die
 
 Es gibt drei Wege, alle liegen in `scripts/`:
 
-- **`analyze-gemini.mjs`** (Weg B, Default): YouTube-URL rein, `understanding.md` raus. Sechs Sektionen: Thema, Hook-Analyse, Kapitel mit Timestamps, Visual-Inventar, Thumbnail-Hebel, Takeaways.
+- **`analyze-gemini.mjs`** (Weg B, Default): YouTube-URL rein, Markdown raus, mit Metadaten-Kopf (Titel, Kanal, Dauer, Upload-Datum). Profil `wissen` (Standard, `understanding.md`): Kernaussage, alle Tipps und Schritte mit Timestamp, Begründung und Zitat, genannte Werkzeuge und Befehle, offene Stellen, getrennt davon die Einordnung des Modells. Profil `content` (`content-analyse.md`): Hook, Kapitel, Visuals, Kernaussagen, Hebel zum Nachbauen.
 - **`ingest-instagram.mjs`** (Weg C): Instagram-Reel oder lokale Videodatei. yt-dlp lädt, die Datei wird in deinen Storage-Bucket gespiegelt, zurück kommt eine strukturierte Script-Anatomie als `record.json` (Hook wortwörtlich, Beats, CTA, Pacing) plus lesbares `understanding.md`. `mine-reels.mjs` macht daraus einen Bulk-Lauf über eine ganze CSV.
 - **`ingest.sh`** (Weg A, key-frei): Untertitel-Transkript plus Scene-Detection-Keyframes, deren Analyse ein Vision-Subagent übernimmt. Der Fallback, wenn kein Key da ist.
 
@@ -28,7 +28,7 @@ git clone https://github.com/simon-schaeferai/video-ingest ~/.claude/skills/vide
 cd ~/.claude/skills/video-ingest && cp .env.example .env
 # FAL_KEY in .env eintragen
 
-# 3. Erster Lauf (schreibt ./output/video-ingest/<id>/understanding.md)
+# 3. Erster Lauf (schreibt ./output/video-ingest/<datum>-<kanal>-<titel>/understanding.md)
 node scripts/analyze-gemini.mjs "https://www.youtube.com/watch?v=<id>"
 ```
 

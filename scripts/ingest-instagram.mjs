@@ -8,7 +8,7 @@
    IDEMPOTENT: vorhandenes record.json → skip. Fehler (Login-gated/gelöscht)
    werden zurückgegeben, nicht still verschluckt.
 
-   CLI:    node ingest-instagram.mjs "<reel-url>" [--profile script-anatomy] [--outdir <pfad>]
+   CLI:    node ingest-instagram.mjs "<reel-url>" [--profile wissen|content|script-anatomy] [--outdir <pfad>]
    Import: import { ingestOne } from './ingest-instagram.mjs'
 
    --profile script-anatomy → wird an analyze-file-gemini.mjs durchgereicht;
@@ -25,7 +25,7 @@ import { readFile, writeFile, mkdir, rm } from 'node:fs/promises';
 import { existsSync, realpathSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { parseCliArgs, renderTranscriptMd, renderAnatomyMd } from './profiles.mjs';
+import { parseCliArgs, renderTranscriptMd, renderAnatomyMd, MARKDOWN_PROFILES, PROFILE_FILES, PROFILE_NOTES, renderHeader } from './profiles.mjs';
 import { outputDir } from './fal-router.mjs';
 
 const exec = promisify(execFile);
@@ -74,12 +74,13 @@ export async function ingestOne(url, { keepVideo = true, meta = null, profile = 
   const id = reelId(url);
   if (!id) return { id: null, url, status: 'fail', error: 'keine Reel-ID in URL' };
   const isAnatomy = profile === 'script-anatomy';
+  const isMd = MARKDOWN_PROFILES.includes(profile);
   const dir = outdir
     ? join(resolve(CWD, outdir), id)
     : join(outputDir(), 'reel-mining', id);
   // Idempotenz pro Profil: script-anatomy hat eine eigene Record-Datei,
   // damit ein bereits default-geminte Reel nicht fälschlich geskippt wird.
-  const recPath = join(dir, isAnatomy ? 'record-script-anatomy.json' : 'record.json');
+  const recPath = join(dir, isAnatomy ? 'record-script-anatomy.json' : isMd ? `record-${profile}.json` : 'record.json');
   if (existsSync(recPath)) {
     try { return { id, url, status: 'skip', record: JSON.parse(await readFile(recPath, 'utf8')), dir }; } catch {}
   }
@@ -102,7 +103,16 @@ export async function ingestOne(url, { keepVideo = true, meta = null, profile = 
   if (!existsSync(videoPath)) return { id, url, status: 'fail', error: 'kein video.mp4 nach Download', dir };
 
   let infoDur = null, infoTitle = null;
-  if (existsSync(infoPath)) { try { const j = JSON.parse(await readFile(infoPath, 'utf8')); infoDur = j.duration; infoTitle = j.title; } catch {} }
+  const head = { id, url, title: null, channel: null, duration_s: null, upload_date: null };
+  if (existsSync(infoPath)) {
+    try {
+      const j = JSON.parse(await readFile(infoPath, 'utf8'));
+      infoDur = j.duration; infoTitle = j.title;
+      const d = String(j.upload_date || '').match(/^(\d{4})(\d{2})(\d{2})$/);
+      Object.assign(head, { title: j.title || j.description?.split('\n')[0]?.slice(0, 80) || null, channel: j.channel || j.uploader || null,
+        duration_s: Number.isFinite(j.duration) ? Math.round(j.duration) : null, upload_date: d ? `${d[1]}-${d[2]}-${d[3]}` : null });
+    } catch {}
+  }
 
   let rec;
   try {
@@ -120,8 +130,10 @@ export async function ingestOne(url, { keepVideo = true, meta = null, profile = 
 
   await writeFile(recPath, JSON.stringify(rec, null, 2), 'utf8');
   if (isAnatomy) {
-    await writeFile(join(dir, 'transcript-verbatim.md'), renderTranscriptMd(id, url, rec.transcript_verbatim_md || ''), 'utf8');
-    await writeFile(join(dir, 'script-anatomy.md'), renderAnatomyMd(id, url, rec.script_anatomy_md || '', rec.model), 'utf8');
+    await writeFile(join(dir, 'transcript-verbatim.md'), renderTranscriptMd(id, url, rec.transcript_verbatim_md || '', head, rec.model), 'utf8');
+    await writeFile(join(dir, 'script-anatomy.md'), renderAnatomyMd(id, url, rec.script_anatomy_md || '', rec.model, head), 'utf8');
+  } else if (isMd) {
+    await writeFile(join(dir, PROFILE_FILES[profile]), renderHeader(head, { profile, model: rec.model, note: PROFILE_NOTES[profile] }) + (rec.markdown || '') + '\n', 'utf8');
   } else {
     await writeFile(join(dir, 'understanding.md'), renderUnderstanding(rec), 'utf8');
   }
@@ -135,10 +147,10 @@ export async function ingestOne(url, { keepVideo = true, meta = null, profile = 
 if (process.argv[1] && import.meta.url === pathToFileURL(realpathSync(process.argv[1])).href) {
   const { positional, profile, outdir } = parseCliArgs(process.argv.slice(2));
   const url = positional[0];
-  if (!url) { console.error('Usage: ingest-instagram.mjs "<reel-url>" [--profile script-anatomy] [--outdir <pfad>]'); process.exit(2); }
+  if (!url) { console.error('Usage: ingest-instagram.mjs "<reel-url>" [--profile wissen|content|script-anatomy] [--outdir <pfad>]'); process.exit(2); }
   if (profile === 'edit-anatomy') { console.error('Profil edit-anatomy: Reel erst laden, dann analyze-file-gemini.mjs <datei> --profile edit-anatomy --outdir <pfad>'); process.exit(2); }
   const r = await ingestOne(url, { profile, outdir });
   if (r.status === 'fail') { console.error(`✗ ${r.id || url}: ${r.error}`); process.exit(1); }
-  const mainFile = profile === 'script-anatomy' ? 'script-anatomy.md' : 'record.json';
+  const mainFile = profile === 'script-anatomy' ? 'script-anatomy.md' : PROFILE_FILES[profile] || 'record.json';
   console.log(`${r.status === 'skip' ? '↩︎ skip' : '✅'} ${r.id} → ${r.dir.replace(CWD + '/', '')}/${mainFile}`);
 }

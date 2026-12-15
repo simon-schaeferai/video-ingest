@@ -4,8 +4,10 @@
 # Claude liest danach transcript.txt + die Frames (= Vision) und versteht das Video selbst.
 #
 # Usage: ingest.sh <youtube-url> [max_frames]   (default 40 Keyframes)
-# Output: $VIDEO_INGEST_OUTPUT_DIR/video-ingest/<id>/ (default ./output im Arbeitsverzeichnis)
-# Deps:  yt-dlp, ffmpeg/ffprobe, python3, bc
+# Output: $VIDEO_INGEST_OUTPUT_DIR/video-ingest/<YYYY-MM-DD>-<kanal>-<titel>/ (default ./output im
+#         Arbeitsverzeichnis); Ordnername und metadata.json kommen aus video-meta.mjs, ein
+#         vorhandener Ordner zu derselben Video-ID (auch der alte Name <id>/) wird weiterbenutzt.
+# Deps:  yt-dlp, ffmpeg/ffprobe, python3, bc, node
 # Env (optional, für Serienläufe): VIDEO_INGEST_SUB_LANGS (default de,de-orig,en,en-orig,en-US)
 #      VIDEO_INGEST_SUB_SLEEP (Sekunden zwischen Untertitel-Requests, default 0)
 # Wiederholter Lauf: vorhandenes transcript.txt und ein lesbares video.* werden wiederverwendet.
@@ -22,10 +24,12 @@ FFMPEG="$(command -v ffmpeg)"; FFPROBE="$(command -v ffprobe)"; YTDLP="$(command
 # Login-gated Videos scheitern absichtlich, NICHT mit Cookies umgehen.
 ytdlp(){ "$YTDLP" --no-cookies --no-cookies-from-browser "$@"; }
 
-VID="$(ytdlp --no-warnings --print id "$URL" | head -1)"
-TITLE="$(ytdlp --no-warnings --print title "$URL" | head -1)"
 OUTROOT="${VIDEO_INGEST_OUTPUT_DIR:-output}"; [[ "$OUTROOT" = /* ]] || OUTROOT="$PWD/$OUTROOT"
-OUT="$OUTROOT/video-ingest/$VID"
+# Ordner + metadata.json (Titel, Kanal, Dauer, Upload-Datum; yt-dlp anonym) über den gemeinsamen Helfer
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+{ IFS= read -r OUT; IFS= read -r VID; IFS= read -r TITLE; } < <(node "$SCRIPT_DIR/video-meta.mjs" "$URL" --base "$OUTROOT/video-ingest") || true
+[ -n "${OUT:-}" ] || { echo "Ablageordner konnte nicht bestimmt werden (video-meta.mjs)." >&2; exit 1; }
+[ -n "${VID:-}" ] || VID="$(basename "$OUT")"
 mkdir -p "$OUT/hook"
 echo "▶ $TITLE  [$VID]"
 echo "  → $OUT"

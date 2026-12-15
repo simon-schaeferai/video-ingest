@@ -1,6 +1,6 @@
 ---
 name: video-ingest
-description: Lässt den Agenten (Claude Code oder Codex) Videos WIRKLICH anschauen (Bild + Ton + Ablauf), nicht nur Transkripte lesen. **Bevorzugt (B):** natives Video-Verständnis — die YouTube-URL geht direkt an ein video-fähiges Gemini-Modell über Fals OpenRouter-Router (ein FAL_KEY reicht) → strukturiertes `understanding.md`. **Fallback (A, key-frei):** Transkript (yt-dlp) + Scene-Keyframes, deren Vision an einen Subagenten delegiert wird (Text zurück, keine Bilder im Hauptkontext). **Weg C:** Instagram-Reels und lokale Videodateien — yt-dlp lädt das Video, es wird in einen Storage-Bucket gespiegelt und von Gemini via Fal analysiert → Script-Anatomie als record.json. Nutze diesen Skill IMMER, wenn eine Video-URL (YouTube, Instagram-Reel, TikTok) oder eine lokale Videodatei auftaucht und der Inhalt gebraucht wird — auch beim nackten Link, statt yt-dlp/Web-Fetch von Hand, oder wenn der User „analysiere dieses Video", „transkribier das", „schau dir das an", „was sagt das Video" o.ä. sagt.
+description: Lässt den Agenten (Claude Code oder Codex) Videos WIRKLICH anschauen (Bild + Ton + Ablauf), nicht nur Transkripte lesen. **Bevorzugt (B):** natives Video-Verständnis — die YouTube-URL geht direkt an ein video-fähiges Gemini-Modell über Fals OpenRouter-Router (ein FAL_KEY reicht) → `understanding.md` im Profil `wissen` (Inhalt lernen: alle Tipps mit Timestamp, Begründung, Zitat) oder `content-analyse.md` im Profil `content` (Video als Content-Vorbild: Hook, Struktur, Hebel). **Fallback (A, key-frei):** Transkript (yt-dlp) + Scene-Keyframes, deren Vision an einen Subagenten delegiert wird (Text zurück, keine Bilder im Hauptkontext). **Weg C:** Instagram-Reels und lokale Videodateien — yt-dlp lädt das Video, es wird in einen Storage-Bucket gespiegelt und von Gemini via Fal analysiert → Script-Anatomie als record.json. Nutze diesen Skill IMMER, wenn eine Video-URL (YouTube, Instagram-Reel, TikTok) oder eine lokale Videodatei auftaucht und der Inhalt gebraucht wird — auch beim nackten Link, statt yt-dlp/Web-Fetch von Hand, oder wenn der User „analysiere dieses Video", „transkribier das", „schau dir das an", „was sagt das Video" o.ä. sagt.
 trigger-phrases:
   - "analysiere dieses video"
   - "transkribier"
@@ -26,6 +26,18 @@ URL rein → **Text-Verständnis** raus. Der Agent „sieht" das Video über ein
 <!-- WHY: Simon bestätigt am 25.09.2026 Gemini 3.8 Flash als dauerhaften Standard nach erfolgreichem Fal-Video-Ingest; 2.5-Zugang wurde vom Provider für diesen Weg abgewiesen. -->
 **Modellstandard (25.09.2026):** Fal nutzt `google/gemini-3.8-flash`; der explizit gewählte direkte Gemini-Weg nutzt `gemini-3.8-flash`. Gilt für Videoanalyse und Transkription. Explizite `FAL_VIDEO_MODEL`-/`GEMINI_MODEL`-Overrides bleiben maßgeblich. Kein automatischer Modell- oder Anbieterwechsel bei Fehlern. Erfolgreich geprüft: YouTube-Analyse über Fal; direkte Gemini- und Datei-/Reel-Aufrufe mit diesem Modell noch nicht live geprüft.
 
+## Profil wählen (Weg B und C)
+Jede Analyse beginnt mit einem Metadaten-Kopf: Titel als einzige H1, darunter Kanal, Dauer, Upload-Datum, URL, Video-ID, Profil, Modell, Analysedatum. Danach nur H2-Abschnitte, keine Linien, keine Gedankenstriche.
+
+| Profil | Wann | Datei | Inhalt |
+|---|---|---|---|
+| `wissen` (Standard) | Simon will den **Inhalt lernen oder anwenden**: Tutorial, Talk, Best Practices eines YouTubers, Anleitung, Erklärvideo | `understanding.md` | Kernaussage in 2 Sätzen · alle konkreten Tipps und Schritte nummeriert mit `[mm:ss]`, je Tipp Was, Warum (laut Sprecher) und wörtliches Kurzzitat · Werkzeuge, Befehle, Links, Zahlen · offene oder unklare Stellen · getrennt davon „Einordnung (Modell)“ |
+| `content` | Das Video ist **Content-Vorbild**: Konkurrenzanalyse, Hook oder Thumbnail verstehen, Format nachbauen | `content-analyse.md` | Thema und Zielgruppe · Hook (erste 30 s) · Struktur und Kapitel · Visuals · Kernaussagen · getrennt davon „Hebel zum Nachbauen (Einordnung, Modell)“ |
+| `script-anatomy` | Delivery und Scriptwriting studieren | `transcript-verbatim.md` + `script-anatomy.md` | siehe unten |
+| `edit-anatomy` | Schnitt eines Kurzvideos 1:1 nachbauen (nur Datei) | `edit-anatomy.md` | siehe unten |
+
+Faustregel: Geht es darum, **was** im Video gesagt wird, `wissen`. Geht es darum, **wie** das Video gemacht ist und warum es funktioniert, `content`. Im Zweifel `wissen`; beide Profile können für dasselbe Video nebeneinander liegen. In beiden Profilen ist strikt getrennt, was im Video gesagt oder gezeigt wird und was das Modell selbst einordnet.
+
 ## Wann triggern
 Sobald eine **YouTube-URL** im Chat steht und der Inhalt relevant ist, oder der User um Transkript/Analyse/„schau dir das an" bittet. Auch beim Scannen von Quellen, wenn ein Video-Link auftaucht und Kontext gebraucht wird.
 
@@ -38,8 +50,8 @@ Sobald eine **YouTube-URL** im Chat steht und der Inhalt relevant ist, oder der 
 
 ## Konfiguration pro Projekt (optional)
 Ohne Variablen gilt der Standard oben. Ein Projekt kann die Ablage und die Key-Datei per Umgebungsvariable festlegen (in Claude Code z. B. im `env`-Block der Projekt-`.claude/settings.json`; Werte am besten absolut, relative gelten ab dem Arbeitsverzeichnis):
-- `VIDEO_INGEST_OUTPUT_DIR` — Wurzel für alle Ausgaben (`video-ingest/<id>/`, `reel-mining/<id>/`), Standard `./output`.
-- `VIDEO_INGEST_ANALYSIS_DIR` — wohin Weg B `<id>/understanding.md` (bzw. die Script-Anatomie ohne `--outdir`) schreibt, Standard `<OUTPUT_DIR>/video-ingest`. Für Projekte, die Analysen dauerhaft getrennt von den Rohdaten ablegen.
+- `VIDEO_INGEST_OUTPUT_DIR`: Wurzel für alle Ausgaben (`video-ingest/<Video-Ordner>/`, `reel-mining/<id>/`), Standard `./output`.
+- `VIDEO_INGEST_ANALYSIS_DIR`: wohin Weg B den Video-Ordner mit `understanding.md` (bzw. `content-analyse.md`, Script-Anatomie ohne `--outdir`) schreibt, Standard `<OUTPUT_DIR>/video-ingest`. Für Projekte, die Analysen dauerhaft getrennt von den Rohdaten ablegen.
 - `VIDEO_INGEST_ENV_FILE` — zusätzliche Env-Datei mit `FAL_KEY` / `SUPABASE_*`, wird vor `./.env` und `<skill>/.env` gelesen.
 Die übrigen Schalter (`FAL_VIDEO_MODEL`, `FAL_REASONING`, `VIDEO_INGEST_SUB_*`, `SCRIPT_ANATOMY_LONGFORM`) wirken nur als Umgebungsvariable, nicht aus der `.env`.
 
@@ -53,9 +65,11 @@ Die übrigen Schalter (`FAL_VIDEO_MODEL`, `FAL_REASONING`, `VIDEO_INGEST_SUB_*`,
 ### B · Natives Video-Verständnis (Default: Fal-Router → Gemini-Modell)
 Schickt die **YouTube-URL direkt ans Gemini-Modell** über **Fals OpenRouter-Router** (`FAL_KEY`). Das Modell „schaut" Bild + Ton + Ablauf in **einem** Call — **kein Frame-Sampling, kein Subagent**.
 ```bash
-node <skill-dir>/scripts/analyze-gemini.mjs "<youtube-url>"
+node <skill-dir>/scripts/analyze-gemini.mjs "<youtube-url>"                    # Profil wissen
+node <skill-dir>/scripts/analyze-gemini.mjs "<youtube-url>" --profile content  # Content-Vorbild
 ```
-→ `./output/video-ingest/<id>/understanding.md`. **Das liest du (Text) — fertig.**
+→ `./output/video-ingest/<YYYY-MM-DD>-<kanal>-<titel>/understanding.md` (bzw. `content-analyse.md`). **Das liest du (Text), fertig.**
+- **Wiederverwendung:** Liegt die Datei für dieses Profil schon im aktuellen Format vor, macht das Script keinen neuen (bezahlten) Call und meldet nur den Pfad. `--force` analysiert neu. Ein `understanding.md` aus der Zeit vor den Profilen wird neu erzeugt.
 - **Provider:** Default `fal` (Modell via `FAL_VIDEO_MODEL`, default `google/gemini-3.8-flash`). Direkter Gemini-Key als Alternative via `VIDEO_INGEST_PROVIDER=gemini` (`GEMINI_API_KEY` + `GEMINI_MODEL`).
 
 ### A · Lokal (key-frei, Fallback) — Transkript + Scene-Frames + Vision-Subagent
@@ -81,7 +95,7 @@ node <skill-dir>/scripts/ingest-instagram.mjs "<reel-url>"
 node <skill-dir>/scripts/mine-reels.mjs --csv <pfad.csv> --concurrency 6
 ```
 - `ingest-instagram.mjs`: `yt-dlp` lädt das Reel (≤720p mp4) → `analyze-file-gemini.mjs` → strukturiertes `record.json` + lesbares `understanding.md` nach `./output/reel-mining/<id>/`. **Idempotent** (vorhandenes record.json = skip).
-- `analyze-file-gemini.mjs <datei>`: nimmt jede lokale Videodatei (auch Screen-Recordings, stumme Videos), gibt das JSON auf stdout — der file-basierte Bruder von `analyze-gemini.mjs`.
+- `analyze-file-gemini.mjs <datei>`: nimmt jede lokale Videodatei (auch Screen-Recordings, stumme Videos), gibt das JSON auf stdout, der file-basierte Bruder von `analyze-gemini.mjs`. Mit `--profile wissen` oder `--profile content --outdir <pfad>` entsteht dieselbe Markdown-Analyse wie in Weg B (Titel = Dateiname, Dauer per ffprobe). `ingest-instagram.mjs` nimmt dieselben Profile.
 - `mine-reels.mjs`: Bulk mit Concurrency-Cap, joint die CSV-Performance-Metadaten in jeden Record, schreibt `_corpus.jsonl` + `_failures.log` (Login-gated/gelöschte URLs werden gemeldet, nicht still gedroppt).
 
 ### Script-Anatomy-Mining (Profil)
@@ -103,14 +117,17 @@ node <skill-dir>/scripts/analyze-file-gemini.mjs <datei.mp4> --profile edit-anat
 ```bash
 bash <skill-dir>/scripts/export-md.sh <video-id> [zielordner]   # default: ~/Downloads
 ```
-→ `<titel-slug>-TRANSKRIPT.md` + `<titel-slug>-VISUELLE-ANALYSE.md` (Fallback: `…-VERSTAENDNIS.md`). Idempotent — überschreibt gleichnamige Dateien.
+→ `<titel-slug>-TRANSKRIPT.md` + `<titel-slug>-VISUELLE-ANALYSE.md` (Fallback: `…-VERSTAENDNIS.md`) + `…-CONTENT-ANALYSE.md`, falls vorhanden. Findet den Ordner über die Video-ID. Idempotent, überschreibt gleichnamige Dateien.
 
 > **Bulk (viele Videos):** pro Video Weg B (oder A+Subagent) als Fan-out laufen lassen — jeder Agent gibt nur Text zurück, der Hauptkontext bleibt schlank.
 
 ## Was rauskommt
+Ein Ordner pro Video, benannt `<Upload-Datum>-<kanal-slug>-<titel-slug>`, z. B. `2005-04-24-jawed-me-at-the-zoo/`. Die Video-ID steht in `metadata.json`; alle Wege (A, B, Transkription, Export) finden den Ordner über die ID. Ein alter Ordner, der nur `<id>` heißt, wird beim nächsten Lauf auf den neuen Namen umbenannt, Inhalte bleiben. Metadaten holt `video-meta.mjs` per `yt-dlp --dump-json --skip-download` (anonym), sonst per YouTube-oEmbed; ohne Upload-Datum steht das Analysedatum vorn.
 ```
-./output/video-ingest/<videoid>/
-├── understanding.md   ← Weg B: 6 Sektionen (Thema, Hook, Kapitel, Visual-Inventar, Hebel, Takeaways)
+./output/video-ingest/<YYYY-MM-DD>-<kanal>-<titel>/
+├── metadata.json      ← ID, URL, Titel, Kanal, Dauer, Upload-Datum
+├── understanding.md   ← Weg B, Profil wissen (Kopf, Kernaussage, Tipps mit [mm:ss], Werkzeuge, offene Stellen, Einordnung)
+├── content-analyse.md ← Weg B, Profil content (Kopf, Thema, Hook, Kapitel, Visuals, Kernaussagen, Hebel)
 ├── transcript.txt     ← Weg A: gesprochener Inhalt (aus Untertiteln)
 ├── transcript.md      ← transcribe-gemini: verbatim mit [mm:ss]
 ├── frame_001.jpg …    ← Weg A: Scene-Keyframes (Vision)
@@ -154,8 +171,8 @@ Manche Videos haben keine (Auto-)Subs → `transcript.txt` bleibt leer/fehlt. **
   das Video vorher zu teilen. Die Ablehnung kommt schnell, es ist **kein** Timeout.
 - Das **6-Minuten-Limit in `fal-router.mjs:68`** (`Date.now() + 360_000`) ist das Polling-Limit der
   Queue, **nicht** die Videolänge. Kein Test kam ihm nahe: der längste erfolgreiche Lauf brauchte 77 s.
-- **Antwort-Deckel je Weg:** `analyze-gemini.mjs` (Weg B) und `transcribe-gemini.mjs` fahren
-  `maxTokens: 8192`, `analyze-file-gemini.mjs` (Weg C) dagegen `24576` — Datei-Läufe liefern also
+- **Antwort-Deckel je Weg:** `analyze-gemini.mjs` (Weg B) fährt im Profil `wissen` `maxTokens: 16384`,
+  sonst wie `transcribe-gemini.mjs` `maxTokens: 8192`, `analyze-file-gemini.mjs` (Weg C) dagegen `24576` — Datei-Läufe liefern also
   deutlich mehr Text. Verbatim-Transkripte langer Videos können auf Weg B unvollständig sein.
 - **Lokale Dateien sind kein Sonderfall:** `analyze-file-gemini.mjs <datei>` nimmt jede Videodatei
   (auch stumme Screen-Recordings). Nur als **Link** versteht der Skill ausschließlich YouTube;

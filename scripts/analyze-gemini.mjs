@@ -64,6 +64,12 @@ if (!force && targets.every(current)) {
   process.exit(0);
 }
 
+// Über 60 Minuten lehnt der Router ab (Fal 400, getestet 19.08.2026): vorher abbrechen statt warten.
+if (meta.duration_s > 3600) {
+  console.error(`✗ Video ist ${Math.round(meta.duration_s / 60)} Minuten lang, Weg B schafft höchstens 60. Video vorher teilen (Weg C mit --outdir je Teil) oder Weg A nutzen.`);
+  process.exit(1);
+}
+
 const PROVIDER = (process.env.VIDEO_INGEST_PROVIDER || 'fal').toLowerCase();
 const promptText = IS_ANATOMY ? SCRIPT_ANATOMY_PROMPT + (process.env.SCRIPT_ANATOMY_LONGFORM === '1' ? LONGFORM_ADDON : '') : PROFILE_PROMPTS[profile];
 // wissen listet jeden Tipp einzeln auf und braucht mehr Platz als der frühere Kurzüberblick.
